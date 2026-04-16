@@ -7,7 +7,7 @@ import axios from 'axios';
 // Либо добавь переменную REACT_APP_API_URL в настройках Vercel
 // (Project → Settings → Environment Variables)
 // ─────────────────────────────────────────────────────────────────
-const PRODUCTION_API = 'https://fintrack-ciz7.onrender.com/api';
+const PRODUCTION_API = 'https://fintrack-ciz7.onrender.com';
 
 const getBase = () => {
   // 1. Переменная окружения (Vercel → Settings → Environment Variables)
