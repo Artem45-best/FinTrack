@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>FinTrack Admin</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0A0A0F;color:#F2F2F8;font-family:'Segoe UI',sans-serif;min-height:100vh}
+:root{
+  --bg:#0A0A0F;--surface:#111118;--elevated:#18181F;
+  --border:rgba(255,255,255,0.07);--accent:#7C6EFA;
+  --green:#00D68F;--red:#FF4D6A;--amber:#FFB237;--blue:#4DC4FF;--muted:#8A8A9E;
+}
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);padding:0 28px;height:58px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+.logo{font-size:18px;font-weight:800;display:flex;align-items:center;gap:8px}
+.badge{background:var(--accent);color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:100px}
+.btn{background:var(--elevated);border:1px solid var(--border);border-radius:8px;color:var(--muted);padding:6px 14px;font-size:13px;cursor:pointer}
+.btn:hover{color:#fff;border-color:var(--accent)}
+.content{padding:24px 28px;max-width:1400px;margin:0 auto}
+.sec{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted);margin:20px 0 10px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px 20px}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px 20px}
+.stat-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:8px}
+.stat-val{font-size:26px;font-weight:800;letter-spacing:-1px;line-height:1}
+.stat-sub{font-size:11px;color:var(--muted);margin-top:5px}
+.card-title{font-size:13px;font-weight:700;margin-bottom:4px}
+.card-sub{font-size:11px;color:var(--muted);margin-bottom:14px}
+.chip{display:inline-flex;align-items:center;font-size:11px;font-weight:700;padding:2px 8px;border-radius:100px}
+.chip-green{background:rgba(0,214,143,.12);color:var(--green)}
+.chip-red{background:rgba(255,77,106,.12);color:var(--red)}
+.chip-blue{background:rgba(77,196,255,.12);color:var(--blue)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green);display:inline-block;animation:pulse 1.5s ease-in-out infinite;margin-right:5px}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:8px 12px;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);border-bottom:1px solid var(--border)}
+td{padding:9px 12px;border-bottom:1px solid var(--border)}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:rgba(255,255,255,.02)}
+.bar-wrap{height:4px;background:var(--elevated);border-radius:100px;overflow:hidden;margin-top:4px}
+.bar{height:100%;border-radius:100px;background:var(--accent)}
+.row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px}
+.row:last-child{border-bottom:none}
+.loading{text-align:center;padding:80px;color:var(--muted)}
+.spinner{width:32px;height:32px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;margin:0 auto 12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(max-width:900px){.grid4,.grid3{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="logo">🐷 FinTrack <span class="badge">ADMIN</span></div>
+  <div style="display:flex;gap:10px;align-items:center">
+    <span id="upd" style="font-size:11px;color:var(--muted)"></span>
+    <button class="btn" onclick="load()">🔄 Обновить</button>
+  </div>
+</div>
+
+<div class="content">
+  <div id="app"><div class="loading"><div class="spinner"></div>Загрузка...</div></div>
+</div>
+
+<script>
+const API = `http://${location.hostname}:3001/api/admin`;
+let regChart = null, txChart = null;
+
+const FLAGS = {en:'🇬🇧',ru:'🇷🇺',uk:'🇺🇦',de:'🇩🇪',fr:'🇫🇷',es:'🇪🇸'};
+const LNAMES = {en:'English',ru:'Русский',uk:'Українська',de:'Deutsch',fr:'Français',es:'Español'};
+
+function n(v){ return new Intl.NumberFormat('ru').format(Math.round(v||0)); }
+function m(v){ return new Intl.NumberFormat('ru',{maximumFractionDigits:0}).format(v||0); }
+function fmtDate(v){ try{ return new Date(v).toLocaleDateString('ru'); }catch{return v;} }
+function fmtDayMonth(v){ try{ return new Date(v).toLocaleDateString('ru',{day:'numeric',month:'short'}); }catch{return v;} }
+
+async function load(){
+  try{
+    const r = await fetch(`${API}/stats`);
+    const data = await r.json();
+    if(data.error){ document.getElementById('app').innerHTML = `<div class="loading" style="color:var(--red)">Ошибка: ${data.error}</div>`; return; }
+    render(data);
+    document.getElementById('upd').textContent = 'Обновлено: ' + new Date().toLocaleTimeString('ru');
+  } catch(e){
+    document.getElementById('app').innerHTML = `<div class="loading" style="color:var(--red)">⚠️ Нет связи с сервером</div>`;
+  }
+}
+
+function render(d){
+  const savings = d.money.totalIncome - d.money.totalExpenses;
+  const maxLang = d.langStats[0]?.count || 1;
+
+  document.getElementById('app').innerHTML = `
+    <div class="sec">👥 Пользователи</div>
+    <div class="grid4">
+      <div class="stat-card" style="border-left:3px solid var(--accent)">
+        <div class="stat-label">Всего</div>
+        <div class="stat-val" style="color:var(--accent)">${n(d.users.total)}</div>
+        <div class="stat-sub">зарегистрировано</div>
+      </div>
+      <div class="stat-card" style="border-left:3px solid var(--green)">
+        <div class="stat-label"><span class="dot"></span>Активны сегодня</div>
+        <div class="stat-val" style="color:var(--green)">${n(d.users.activeToday)}</div>
+        <div class="stat-sub">добавляли транзакции</div>
+      </div>
+      <div class="stat-card" style="border-left:3px solid var(--blue)">
+        <div class="stat-label">Активны за неделю</div>
+        <div class="stat-val" style="color:var(--blue)">${n(d.users.activeWeek)}</div>
+        <div class="stat-sub">уникальных за 7 дней</div>
+      </div>
+      <div class="stat-card" style="border-left:3px solid var(--amber)">
+        <div class="stat-label">Новых за неделю</div>
+        <div class="stat-val" style="color:var(--amber)">${n(d.users.week)}</div>
+        <div class="stat-sub">${d.users.today > 0 ? `+${d.users.today} сегодня` : 'за 7 дней'}</div>
+      </div>
+    </div>
+
+    <div class="sec">📊 Контент</div>
+    <div class="grid4">
+      <div class="stat-card"><div class="stat-label">Транзакций</div><div class="stat-val">${n(d.content.transactions)}</div></div>
+      <div class="stat-card"><div class="stat-label">Счетов</div><div class="stat-val">${n(d.content.accounts)}</div></div>
+      <div class="stat-card"><div class="stat-label">Целей</div><div class="stat-val">${n(d.content.goals)}</div></div>
+      <div class="stat-card"><div class="stat-label">Подписок</div><div class="stat-val">${n(d.content.subscriptions)}</div></div>
+    </div>
+
+    <div class="sec">💰 Деньги</div>
+    <div class="grid3">
+      <div class="stat-card" style="border-left:3px solid var(--green)">
+        <div class="stat-label">Всего доходов</div>
+        <div class="stat-val" style="color:var(--green);font-size:20px">${m(d.money.totalIncome)}</div>
+      </div>
+      <div class="stat-card" style="border-left:3px solid var(--red)">
+        <div class="stat-label">Всего расходов</div>
+        <div class="stat-val" style="color:var(--red);font-size:20px">${m(d.money.totalExpenses)}</div>
+      </div>
+      <div class="stat-card" style="border-left:3px solid var(--accent)">
+        <div class="stat-label">Сбережения</div>
+        <div class="stat-val" style="color:var(--accent);font-size:20px">${m(savings)}</div>
+      </div>
+    </div>
+
+    <div class="sec">📈 Активность за 14 дней</div>
+    <div class="grid2">
+      <div class="card"><div class="card-title">Регистрации</div><div class="card-sub">Новые пользователи по дням</div><canvas id="regChart" height="140"></canvas></div>
+      <div class="card"><div class="card-title">Транзакции</div><div class="card-sub">Операции по дням</div><canvas id="txChart" height="140"></canvas></div>
+    </div>
+
+    <div class="grid2" style="margin-top:14px">
+      <div class="card">
+        <div class="card-title" style="margin-bottom:12px">🌍 Языки</div>
+        ${d.langStats.map(l=>`
+          <div>
+            <div class="row"><span>${FLAGS[l.language]||'🌐'} ${LNAMES[l.language]||l.language}</span><span style="font-weight:700;color:var(--accent)">${l.count}</span></div>
+            <div class="bar-wrap"><div class="bar" style="width:${Math.round(l.count/maxLang*100)}%"></div></div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="card">
+        <div class="card-title" style="margin-bottom:12px">💱 Валюты</div>
+        ${d.currencyStats.map((c,i)=>`
+          <div class="row"><span style="font-weight:600">${c.currency}</span><span class="chip ${i===0?'chip-green':'chip-blue'}">${c.count} польз.</span></div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="sec">🏆 Топ пользователей</div>
+    <div class="card">
+      <table>
+        <thead><tr><th>#</th><th>Имя</th><th>Email</th><th>Транзакций</th><th>Доходы</th><th>Расходы</th><th>Дата регистрации</th></tr></thead>
+        <tbody>
+          ${d.topUsers.map((u,i)=>`
+            <tr>
+              <td style="color:var(--muted)">${i+1}</td>
+              <td style="font-weight:600">${u.name}</td>
+              <td style="color:var(--muted);font-size:12px">${u.email}</td>
+              <td><span class="chip chip-blue">${u.tx_count}</span></td>
+              <td style="color:var(--green);font-family:monospace">${m(u.income)}</td>
+              <td style="color:var(--red);font-family:monospace">${m(u.expenses)}</td>
+              <td style="color:var(--muted);font-size:12px">${fmtDate(u.created_at)}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  // Графики
+  if(regChart) regChart.destroy();
+  regChart = new Chart(document.getElementById('regChart'), {
+    type:'bar',
+    data:{ labels: d.charts.regByDay.map(x=>fmtDayMonth(x.day)), datasets:[{ data: d.charts.regByDay.map(x=>x.count), backgroundColor:'rgba(124,110,250,0.6)', borderColor:'#7C6EFA', borderWidth:1, borderRadius:4 }] },
+    options:{ responsive:true, plugins:{legend:{display:false}}, scales:{ x:{grid:{display:false},ticks:{color:'#8A8A9E',font:{size:10}}}, y:{grid:{color:'rgba(255,255,255,0.05)'},ticks:{color:'#8A8A9E',font:{size:10},stepSize:1}} } }
+  });
+
+  if(txChart) txChart.destroy();
+  txChart = new Chart(document.getElementById('txChart'), {
+    type:'line',
+    data:{ labels: d.charts.txByDay.map(x=>fmtDayMonth(x.day)), datasets:[{ data: d.charts.txByDay.map(x=>x.count), borderColor:'#00D68F', backgroundColor:'rgba(0,214,143,0.1)', borderWidth:2.5, tension:0.3, fill:true, pointBackgroundColor:'#00D68F', pointRadius:4 }] },
+    options:{ responsive:true, plugins:{legend:{display:false}}, scales:{ x:{grid:{display:false},ticks:{color:'#8A8A9E',font:{size:10}}}, y:{grid:{color:'rgba(255,255,255,0.05)'},ticks:{color:'#8A8A9E',font:{size:10}}} } }
+  });
+}
+
+load();
+setInterval(load, 30000);
+</script>
+</body>
+</html>
