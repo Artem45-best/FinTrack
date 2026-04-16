@@ -3,7 +3,7 @@ import axios from 'axios';
 const getBase = () => {
   if (process.env.REACT_APP_API_URL) return process.env.REACT_APP_API_URL;
   const host = window.location.hostname;
-  return `http://${host}:3001/api`;
+  return `https://fintrack-ciz7.onrender.com`;
 };
 
 const BASE = getBase();
